@@ -19,11 +19,14 @@ from pathlib import Path
 import ollama
 from datasets import load_dataset
 
-MODELS = ["qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b"]
+# Explicit tags: the default 2b tag is q8_0 while 4b/9b are q4_K_M, and the
+# assignment requires the same quantization for every size.
+MODELS = ["qwen3.5:2b-q4_K_M", "qwen3.5:4b-q4_K_M", "qwen3.5:9b-q4_K_M"]
 TECHNIQUES = ["zero-shot", "few-shot", "cot", "self-consistency", "pal"]
 SEED = 42
 SC_SAMPLES, SC_TEMPERATURE = 5, 0.7
 MAX_TOKENS = 1024  # cap so a looping generation cannot run forever
+NUM_CTX = 4096  # fixed so every machine uses the same context window
 OUT = Path("results/raw.jsonl")
 
 
@@ -45,7 +48,8 @@ def generate(model, system, user, temperature=0.0, seed=SEED):
         messages=[{"role": "system", "content": system},
                   {"role": "user", "content": user}],
         think=False,  # thinking would apply CoT implicitly to every technique
-        options={"temperature": temperature, "seed": seed, "num_predict": MAX_TOKENS},
+        options={"temperature": temperature, "seed": seed, "num_predict": MAX_TOKENS,
+                 "num_ctx": NUM_CTX},
     )
     return response.message.content
 
@@ -54,7 +58,16 @@ def extract_answer(text):
     """Number after the last 'The answer is', else the last number in the text."""
     matches = re.findall(r"answer is\s*\$?\s*(-?[\d,]*\.?\d+)", text, re.IGNORECASE)
     matches = matches or re.findall(r"-?[\d,]*\.?\d+", text)
-    return matches[-1].replace(",", "") if matches else None
+    return normalize(matches[-1]) if matches else None
+
+
+def normalize(number):
+    """Canonical string for a number, so '18', '18.0' and '18.00' compare equal."""
+    try:
+        value = float(str(number).replace(",", ""))
+    except ValueError:
+        return None
+    return str(int(value)) if value.is_integer() else str(value)
 
 
 def run_pal(code, timeout=10):
@@ -62,10 +75,13 @@ def run_pal(code, timeout=10):
     code = re.sub(r"```(?:python)?", "", code)
     try:
         result = subprocess.run([sys.executable, "-I", "-c", code + "\nprint(solution())"],
-                                capture_output=True, text=True, timeout=timeout)
+                                capture_output=True, text=True, timeout=timeout,
+                                stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return None
-    return result.stdout.strip().splitlines()[-1] if result.returncode == 0 and result.stdout.strip() else None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    return normalize(result.stdout.strip().splitlines()[-1])
 
 
 def solve(model, technique, system, prompt):
