@@ -1,0 +1,33 @@
+# Design notes (input for the report)
+
+## Setup
+- Models: `qwen3.5:2b-q4_K_M`, `qwen3.5:4b-q4_K_M`, `qwen3.5:9b-q4_K_M` via Ollama, thinking disabled (`think=False`).
+  The default Ollama tags mix quantizations (2b is q8_0, 4b/9b are q4_K_M), so the q4_K_M tags are pinned explicitly.
+- Data: GSM8K test split, instances 0-49.
+- Decoding: temperature 0, seed 42, `num_ctx` 4096, at most 1024 new tokens.
+- Self-consistency: 5 samples at temperature 0.7 (Wang et al.), seeds 0-4, majority vote on the normalized answer.
+- PAL: `solution()` runs in a separate interpreter with no stdin and a 10 s timeout. Code that fails counts as wrong.
+
+## Prompt design
+- Few-shot, CoT, self-consistency and PAL share the 8 GSM8K exemplars of Wei et al. (2022), in the same order.
+  Between two techniques only one element changes: examples (zero-shot → few-shot), rationales (few-shot → CoT),
+  sampling and voting (CoT → self-consistency), code instead of text (CoT → PAL).
+- One shared system prompt: role, a single numeric answer, a strict output format because a program reads it.
+- Every text technique ends with `The answer is <number>`, which a regex can parse.
+- Zero-shot and few-shot ask for the answer only, so they measure direct answering without reasoning.
+
+## Prompt-format experiment (qwen3.5:2b-q4_K_M, instances 0-4)
+We compared the Q:/A: format with an XML-tag format (`<examples>`, `<problem>`), which the lab slides suggest for delimiting data.
+
+| Format | Technique | Correct | Format followed | Avg. output chars |
+|---|---|---|---|---|
+| Q:/A: | zero-shot | 1/5 | 4/5 | 182 |
+| tags | zero-shot | 2/5 | 3/5 | 276 |
+| Q:/A: | CoT | 2/5 | 5/5 | 565 |
+| tags | CoT | 2/5 | 5/5 | 781 |
+| Q:/A: | PAL | 3/5 | 5/5 | 264 |
+| tags | PAL | 2/5 | 5/5 | 910 |
+
+With tags the 2B model followed the format less often, reasoned more in zero-shot (contaminating the baseline) and wrote
+3.5x longer PAL code, reasoning in comments until it hit the token limit. The trailing `A:` acts as an answer prefix.
+We kept Q:/A:, which is also the format of the original papers.
