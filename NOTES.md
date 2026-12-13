@@ -31,3 +31,10 @@ We compared the Q:/A: format with an XML-tag format (`<examples>`, `<problem>`),
 With tags the 2B model followed the format less often, reasoned more in zero-shot (contaminating the baseline) and wrote
 3.5x longer PAL code, reasoning in comments until it hit the token limit. The trailing `A:` acts as an answer prefix.
 We kept Q:/A:, which is also the format of the original papers.
+
+## Finding: zero-shot leaks reasoning (qwen3.5:2b-q4_K_M, full run)
+Zero-shot ignored the "one line only" instruction on 11/50 problems and reasoned anyway; 9 of those 11 were correct.
+On the 39 direct answers it got 3 right. Few-shot followed the format on 50/50 and also got 3 right.
+So answering directly, zero-shot and few-shot are tied at 6%: zero-shot's higher raw accuracy (24%) comes from
+implicit chain-of-thought, and the examples mainly taught the output format, as the lab slides predict.
+The report should give both the raw accuracy and the accuracy on format-compliant answers.
