@@ -38,3 +38,25 @@ On the 39 direct answers it got 3 right. Few-shot followed the format on 50/50 a
 So answering directly, zero-shot and few-shot are tied at 6%: zero-shot's higher raw accuracy (24%) comes from
 implicit chain-of-thought, and the examples mainly taught the output format, as the lab slides predict.
 The report should give both the raw accuracy and the accuracy on format-compliant answers.
+
+## Judge validation (llama3.1:8b, Q4_K_M, temperature 0; run on Colab T4)
+The judge got the question, the gold answer and the model output (for PAL, the code plus the value returned by
+`solution()`) and replied with a JSON verdict `{"correct": bool}` through Ollama structured outputs.
+A different model family from the evaluated Qwen models avoids self-preference.
+
+Agreement with rule-based scoring: 739/750 = 98.5%.
+
+| | judge correct | judge wrong |
+|---|---|---|
+| rule correct | 447 | 8 |
+| rule wrong | 3 | 292 |
+
+We checked all 11 disagreements by hand: the rule-based score was right in 11/11.
+- Judge rejected correct answers (8): self-consistency outputs "The answer is 80." / "The answer is 20." on
+  instances 31 and 44 (gold 80 and 20), and PAL instance 24 returning 26.0 (gold 26) for all three models,
+  although the prompt says that 18 and 18.0 are equal.
+- Judge accepted wrong answers (3): 2B CoT 44 (final answer 30, gold 20 appears mid-reasoning), 2B PAL 19
+  (returns 3, gold 6), 9B PAL 37 (code raises NameError).
+The errors repeat on the same instances across models: they depend on the question rather than on the output,
+which suggests the judge re-solves the problem instead of only comparing the two numbers.
+Rule-based scoring is therefore used for the `correct` column; the judge verdict is reported as `judge_correct`.
