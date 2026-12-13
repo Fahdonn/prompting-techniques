@@ -1,0 +1,4 @@
+ollama
+datasets
+pandas
+openpyxl
